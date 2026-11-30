@@ -2,6 +2,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 
 import array
+import sys
 
 ADRESS = 0
 LABEL  = 1
@@ -23,8 +24,8 @@ VOID  = 0
 #48 /30 - EQ     0
 #49 /31 - LT     0
 #50 /32 - GT     0
-#64 /40 - JMP    toLabel-u1 instruction-u1
-#65 /41 - JZ     toLabel-u1 instruction-u1
+#64 /40 - JMP    instruction-u1
+#65 /41 - JZ     instruction-u1
 #66 /42 - CALL   adress u1
 #67 /43 - RET    0
 #68 /44 - ENTER  count-u1
@@ -180,38 +181,19 @@ LMData       = registers(numRegisters = memorySize.LMDATA.value, items = bytearr
 VM = PVM(data = data, RAM = RAM, callstack = callstack, LMIndex = LMIndex, LMCount = LMCount, LMData = LMData, instructions = instructions)
 
 #Loading instructions in memory
-#factorial example
-loadInstruction(VM.instructions, OP.PUSH.value, [5], S32BI)
+if len(sys.argv) < 2:
+    print("Usage: python PVM.py file.bin")
+    sys.exit(1)
 
-loadInstruction(VM.instructions, OP.CALL.value,  [1, 0], U8BI)
+with open(sys.argv[1], "rb") as file:
+    binaryData = file.read()
 
-loadInstruction(VM.instructions, OP.PRINT.value, [], VOID)
-loadInstruction(VM.instructions, OP.HALT.value,  [], VOID)
+if len(binaryData) > instructions.capacity:
+    raise MemoryError("Instruction stack overflow")
 
-#Label - 0 factorial function
-VM.labels.append(VM.instructions.na)
-loadInstruction(VM.instructions, OP.ENTER.value,  [1], U8BI)
-loadInstruction(VM.instructions, OP.LSTORE.value, [0], U8BI)
-
-loadInstruction(VM.instructions, OP.LLOAD.value, [0], U8BI)
-loadInstruction(VM.instructions, OP.PUSH.value,  [1], S32BI)
-loadInstruction(VM.instructions, OP.GT.value,    [], VOID)
-loadInstruction(VM.instructions, OP.JZ.value,    [1, 1], U8BI)
-
-loadInstruction(VM.instructions, OP.LLOAD.value, [0], U8BI)
-loadInstruction(VM.instructions, OP.LLOAD.value, [0], U8BI)
-loadInstruction(VM.instructions, OP.PUSH.value, [1], S32BI)
-loadInstruction(VM.instructions, OP.SUB.value,  [], VOID)
-loadInstruction(VM.instructions, OP.CALL.value,  [1, 0], U8BI)
-loadInstruction(VM.instructions, OP.MUL.value,  [], VOID)
-loadInstruction(VM.instructions, OP.RET.value,  [], VOID)
-
-#Label - 1 exit recursion
-VM.labels.append(VM.instructions.na)
-loadInstruction(VM.instructions, OP.PUSH.value, [1], S32BI)
-loadInstruction(VM.instructions, OP.RET.value,  [], VOID)
-
-#=============
+instructions.items[:len(binaryData)] = binaryData
+instructions.na = len(binaryData)
+instructions.sp = 0
 
 #VM before processing instructions
 #printVM(VM)
@@ -264,24 +246,14 @@ while(1):
             Y = stackPop(VM.data)
             stackPush(VM.data, Y > X)
         case OP.JMP.value:
-            toLabel = readNextInstruction(VM.instructions, U8BI)
-            if toLabel:
-                labelID = readNextInstruction(VM.instructions, U8BI)
-                adrr    = VM.labels[labelID]
-            else:
-                adrr = readNextInstruction(VM.instructions, U8BI)
+            adrr = readNextInstruction(VM.instructions, U8BI)
 
             if(adrr > VM.instructions.capacity):
                 raise ValueError(f"Trying to jump to an instruction({adrr}) outside of instruction set")
             
             VM.instructions.sp = adrr
         case OP.JZ.value:
-            toLabel = readNextInstruction(VM.instructions, U8BI)
-            if toLabel:
-                labelID = readNextInstruction(VM.instructions, U8BI)
-                adrr    = VM.labels[labelID]
-            else:
-                adrr = readNextInstruction(VM.instructions, U8BI)
+            adrr = readNextInstruction(VM.instructions, U8BI)
             
             if(adrr > VM.instructions.capacity):
                 raise ValueError(f"Trying to jump to an instruction({adrr}) outside of instruction set")
@@ -290,12 +262,7 @@ while(1):
             if condition == 0:
                 VM.instructions.sp = adrr
         case OP.CALL.value:
-            toLabel = readNextInstruction(VM.instructions, U8BI)
-            if toLabel:
-                labelID = readNextInstruction(VM.instructions, U8BI)
-                adrr    = VM.labels[labelID]
-            else:
-                adrr = readNextInstruction(VM.instructions, U8BI)
+            adrr = readNextInstruction(VM.instructions, U8BI)
                         
             if(adrr > VM.instructions.capacity):
                 raise ValueError(f"Trying to call an instruction({adrr}) outside of instruction set")
