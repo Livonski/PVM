@@ -1,10 +1,12 @@
+require 'pathname'
+
 if ARGV.size != 1
     puts "Usage: ruby PASM.rb <filePath>"
     exit
 end
 
 filePath = ARGV[0]
-binPath = filePath.sub_ext('.bin')
+binPath = Pathname.new(filePath).sub_ext('.bin')
 tokens = Array.new
 
 begin
@@ -89,6 +91,14 @@ tokens.each_with_index do |token, index|
 
         skipNext = true
         opNumber += 1
+    when "istore"
+        puts "#{opNumber}: #{token} #{value}"
+        binaryArray.push(0x24)
+        opNumber += 1
+    when "iload"
+        puts "#{opNumber}: #{token} #{value}"
+        binaryArray.push(0x25)
+        opNumber += 1
     when "eq"
         puts "#{opNumber}: #{token}"
         binaryArray.push(0x30)
@@ -172,6 +182,7 @@ tokens.each_with_index do |token, index|
     else
         if(token.start_with?(".") && token.end_with?(":")) then 
             puts "Label #{token}(#{opNumber})" 
+            if(labels.find{|l| l[:name] == token.delete_suffix(":")} != nil) then raise "Label redefinition #{token}" end
             labels << {name: token.delete_suffix(":"), jmpAdress: binaryArray.length} 
         else 
             puts "Unknown token #{token}"

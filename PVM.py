@@ -44,6 +44,8 @@ class OP(Enum):
     LOAD   = 33
     LSTORE = 34
     LLOAD  = 35
+    ISTORE = 36
+    ILOAD  = 37
     EQ     = 48
     LT     = 49
     GT     = 50
@@ -234,6 +236,14 @@ while(1):
         case OP.LLOAD.value:
             adrr = readNextInstruction(VM.instructions, U8BI)
             v = localMemoryLoad(VM, adrr, S32BI)
+            stackPush(VM.data, v)
+        case OP.ISTORE.value:
+            adrr = stackPop(VM.data)
+            v = stackPop(VM.data)
+            registerStore(VM.RAM, v, adrr, S32BI)
+        case OP.ILOAD.value:
+            adrr = stackPop(VM.data)
+            v = registerLoad(VM.RAM, adrr, S32BI)
             stackPush(VM.data, v)
         case OP.EQ.value:
             X = stackPop(VM.data)
