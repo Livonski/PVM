@@ -4,7 +4,7 @@ if ARGV.size != 1
 end
 
 filePath = ARGV[0]
-binPath = filePath.sub(/\.[^.\/\\]+$/, ".bin")
+binPath = filePath.sub_ext('.bin')
 tokens = Array.new
 
 begin
@@ -88,6 +88,14 @@ tokens.each_with_index do |token, index|
         binaryArray.push([value].pack("l<").bytes[0])
 
         skipNext = true
+        opNumber += 1
+    when "eq"
+        puts "#{opNumber}: #{token}"
+        binaryArray.push(0x30)
+        opNumber += 1
+    when "lt"
+        puts "#{opNumber}: #{token}"
+        binaryArray.push(0x31)
         opNumber += 1
     when "gt"
         puts "#{opNumber}: #{token}"

@@ -21,6 +21,8 @@ VOID  = 0
 #33 /21 - LOAD   adress-u1
 #34 /22 - LSTORE index-u1
 #35 /23 - LLOAD  index-u1
+#36 /24 - ISTORE 0
+#37 /25 - ILOAD  0
 #48 /30 - EQ     0
 #49 /31 - LT     0
 #50 /32 - GT     0
