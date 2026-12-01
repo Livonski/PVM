@@ -179,6 +179,10 @@ tokens.each_with_index do |token, index|
 
         skipNext = true
         opNumber += 1
+    when "syscall"
+        puts "#{opNumber}: #{token}"
+        binaryArray.push(0x50)
+        opNumber += 1
     when "print"
         puts "#{opNumber}: #{token}"
         binaryArray.push(0xFE)

@@ -3,6 +3,7 @@ from enum import Enum
 
 import array
 import sys
+import time
 
 ADRESS = 0
 LABEL  = 1
@@ -15,53 +16,61 @@ HEAPSTART = 64
 
 #instruction reference
 #OP(dec/hex), Assembly name, parameters (name-s/u size) (0 - no parameters)
-#1  /01 - PUSH   value-s4
-#10 /0A - ADD    0
-#12 /0C - MUL    0
-#13 /0D - SUB    0
-#32 /20 - STORE  adress-u1
-#33 /21 - LOAD   adress-u1
-#34 /22 - LSTORE index-u1
-#35 /23 - LLOAD  index-u1
-#36 /24 - ISTORE 0
-#37 /25 - ILOAD  0
-#46 /2E - ALLOC  0
-#47 /2F - FREE   0
-#48 /30 - EQ     0
-#49 /31 - LT     0
-#50 /32 - GT     0
-#64 /40 - JMP    instruction-u1
-#65 /41 - JZ     instruction-u1
-#66 /42 - CALL   adress u1
-#67 /43 - RET    0
-#68 /44 - ENTER  count-u1
-#254/FE - PRINT  0
-#255/FF - HALT   0
+#1  /01 - PUSH    value-s4
+#10 /0A - ADD     0
+#12 /0C - MUL     0
+#13 /0D - SUB     0
+#32 /20 - STORE   adress-u1
+#33 /21 - LOAD    adress-u1
+#34 /22 - LSTORE  index-u1
+#35 /23 - LLOAD   index-u1
+#36 /24 - ISTORE  0
+#37 /25 - ILOAD   0
+#46 /2E - ALLOC   0
+#47 /2F - FREE    0
+#48 /30 - EQ      0
+#49 /31 - LT      0
+#50 /32 - GT      0
+#64 /40 - JMP     instruction-u1
+#65 /41 - JZ      instruction-u1
+#66 /42 - CALL    adress u1
+#67 /43 - RET     0
+#68 /44 - ENTER   count-u1
+#80 /50 - SYSCALL 0
+#254/FE - PRINT   0
+#255/FF - HALT    0
 
 
 class OP(Enum):
-    PUSH   = 1
-    ADD    = 10
-    MUL    = 12
-    SUB    = 13
-    STORE  = 32
-    LOAD   = 33
-    LSTORE = 34
-    LLOAD  = 35
-    ISTORE = 36
-    ILOAD  = 37
-    ALLOC  = 46
-    FREE   = 47
-    EQ     = 48
-    LT     = 49
-    GT     = 50
-    JMP    = 64
-    JZ     = 65
-    CALL   = 66
-    RET    = 67
-    ENTER  = 68
-    PRINT  = 254
-    HALT   = 255
+    PUSH    = 1
+    ADD     = 10
+    MUL     = 12
+    SUB     = 13
+    STORE   = 32
+    LOAD    = 33
+    LSTORE  = 34
+    LLOAD   = 35
+    ISTORE  = 36
+    ILOAD   = 37
+    ALLOC   = 46
+    FREE    = 47
+    EQ      = 48
+    LT      = 49
+    GT      = 50
+    JMP     = 64
+    JZ      = 65
+    CALL    = 66
+    RET     = 67
+    ENTER   = 68
+    SYSCALL = 80
+    PRINT   = 254
+    HALT    = 255
+
+class syscallTable(Enum):
+    WRITE_INT   = 1
+    READ_INT    = 2
+    TIME_MS     = 3
+    DUMP_MEMORY = 4
 
 class memorySize(Enum):
     STACK        = 256
@@ -160,15 +169,17 @@ def localMemoryLoad(VM, ladrr, size):
 
 def heapAlloc(dBlocks, bSize):
     if bSize % 4 != 0:
-        raise IndexError("Wrong heap block size({bSize}), heap allows only blocks divisible by 4")
+        raise IndexError(f"Wrong heap block size({bSize}), heap allows only blocks divisible by 4")
     for block in dBlocks:
-        if block.size > bSize and block.isFree:
+        if block.size >= bSize and block.isFree:
             nBlock = memoryBlock(block.st, bSize, False)
             block.st   += bSize
             block.size -= bSize
+            if block.size == 0:
+                dBlocks.remove(block)
             dBlocks.append(nBlock)
             return nBlock.st
-    raise MemoryError("Failed to allocate {bSize} bytes on a heap")
+    raise MemoryError(f"Failed to allocate {bSize} bytes on a heap")
     return -1
 
 def heapFree(dBlocks, adrr):
@@ -179,10 +190,10 @@ def heapFree(dBlocks, adrr):
             break
 
     if rBlock == 0:
-        raise ReferenceError("Invalid heap free pointer - {adrr}")
+        raise ReferenceError(f"Invalid heap free pointer - {adrr}")
 
     if rBlock.isFree:
-        raise MemoryError("Double free - {rBlock}")
+        raise MemoryError(f"Double free - {rBlock}")
 
     rBlock.isFree = True
 
@@ -226,6 +237,8 @@ def printVM(vm):
 
     print("Instructions:")
     print(VM.instructions.items)
+
+tStart = time.monotonic()
 
 startBlock = memoryBlock(HEAPSTART, memorySize.REGISTERS.value - HEAPSTART, True)
 
@@ -347,6 +360,31 @@ while(1):
         case OP.ENTER.value:
             count = readNextInstruction(VM.instructions, U8BI)
             localMemoryAllocate(VM, count, S32BI)
+        case OP.SYSCALL.value:
+            syscallID = stackPop(VM.data)
+            match syscallID:
+                case syscallTable.WRITE_INT.value:
+                    v = stackPop(VM.data)
+                    print(v)
+                case syscallTable.READ_INT.value:
+                    v = int(input())
+                    stackPush(VM.data, v)
+                case syscallTable.TIME_MS.value:
+                    tNow = time.monotonic()
+                    elapsed = int((tNow - tStart) * 1000)
+                    stackPush(VM.data, elapsed)
+                case syscallTable.DUMP_MEMORY.value:
+                    l = stackPop(VM.data)
+                    adrr = stackPop(VM.data)
+
+                    if l < 0 or adrr < 0 or adrr + l > memorySize.REGISTERS.value:
+                        raise IndexError(f"Invalid dump l({l}) or adrr({adrr})")
+
+                    b = VM.RAM.items[adrr : adrr + l]
+                    print(b)
+                case _:
+                    raise ValueError(f"Unknown syscall - {syscallID}")
+            
         case OP.RET.value:
             stackPop(VM.LMCount)
             stackPop(VM.LMIndex)
