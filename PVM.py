@@ -11,6 +11,8 @@ S32BI = 4
 U8BI  = 1
 VOID  = 0
 
+HEAPSTART = 64
+
 #instruction reference
 #OP(dec/hex), Assembly name, parameters (name-s/u size) (0 - no parameters)
 #1  /01 - PUSH   value-s4
@@ -23,6 +25,8 @@ VOID  = 0
 #35 /23 - LLOAD  index-u1
 #36 /24 - ISTORE 0
 #37 /25 - ILOAD  0
+#46 /2E - ALLOC  0
+#47 /2F - FREE   0
 #48 /30 - EQ     0
 #49 /31 - LT     0
 #50 /32 - GT     0
@@ -46,6 +50,8 @@ class OP(Enum):
     LLOAD  = 35
     ISTORE = 36
     ILOAD  = 37
+    ALLOC  = 46
+    FREE   = 47
     EQ     = 48
     LT     = 49
     GT     = 50
@@ -65,6 +71,12 @@ class memorySize(Enum):
     LMCOUNT      = 32
     LMDATA       = 256
     INSTRUCTIONS = 256
+
+@dataclass
+class memoryBlock:
+    st:     int
+    size:   int
+    isFree: bool
 
 @dataclass
 class stack:
@@ -87,7 +99,7 @@ class PVM:
     LMCount:      stack
     LMData:       registers
     instructions: stack
-    labels:       array.array = field(default_factory=lambda: array.array('B'))
+    blockTable:   array.array = field(default_factory=lambda: array.array('B'))
 
 def stackPush(s, v):
     if(s.na + 4 > s.capacity):
@@ -111,12 +123,12 @@ def stackRead(s):
     return s.items[s.sp - 3:s.sp + 1]
 
 def registerStore(r, v, adrr, size):
-    if(adrr + size > r.numRegisters):
+    if(adrr + size > r.numRegisters or adrr < 0):
         raise MemoryError(f"Trying to write to a register({adrr}:{adrr+size}) outside of memory({r.numRegisters})")
     r.items[adrr:adrr + size] = v.to_bytes(size, byteorder = "little", signed = True)
 
 def registerLoad(r, adrr, size):
-    if(adrr + size > r.numRegisters):
+    if(adrr + size > r.numRegisters or adrr < 0):
         raise MemoryError(f"Trying to read a register({adrr}:{adrr+size}) outside of memory({r.numRegisters})")
     v = r.items[adrr:adrr + size]
     return int.from_bytes(v, byteorder = "little", signed = True)
@@ -145,6 +157,47 @@ def localMemoryLoad(VM, ladrr, size):
         raise MemoryError(f"Trying to write to a local adress({ladrr}) outside of allocated adress space({lCount})")
     adrr = int.from_bytes(stackRead(VM.LMIndex), byteorder = "little", signed = False) + ladrr
     return registerLoad(VM.LMData, adrr, size)
+
+def heapAlloc(dBlocks, bSize):
+    if bSize % 4 != 0:
+        raise IndexError("Wrong heap block size({bSize}), heap allows only blocks divisible by 4")
+    for block in dBlocks:
+        if block.size > bSize and block.isFree:
+            nBlock = memoryBlock(block.st, bSize, False)
+            block.st   += bSize
+            block.size -= bSize
+            dBlocks.append(nBlock)
+            return nBlock.st
+    raise MemoryError("Failed to allocate {bSize} bytes on a heap")
+    return -1
+
+def heapFree(dBlocks, adrr):
+    rBlock = 0
+    for block in dBlocks:
+        if block.st == adrr:
+            rBlock = block
+            break
+
+    if rBlock == 0:
+        raise ReferenceError("Invalid heap free pointer - {adrr}")
+
+    if rBlock.isFree:
+        raise MemoryError("Double free - {rBlock}")
+
+    rBlock.isFree = True
+
+    prev = 0
+    for block in dBlocks:
+        if not block.isFree:
+            prev = block
+            continue
+        if prev != 0 and prev.isFree:
+            block.st = prev.st
+            block.size += prev.size
+            dBlocks.remove(prev)
+        
+        prev = block
+
     
 def readNextInstruction(s, bLen):
     if(s.sp + bLen > s.na):
@@ -174,6 +227,8 @@ def printVM(vm):
     print("Instructions:")
     print(VM.instructions.items)
 
+startBlock = memoryBlock(HEAPSTART, memorySize.REGISTERS.value - HEAPSTART, True)
+
 data         = stack(sp = -1, na = 0, capacity = memorySize.STACK.value, items = bytearray(memorySize.STACK.value))
 RAM          = registers(numRegisters = memorySize.REGISTERS.value, items = bytearray(memorySize.REGISTERS.value))
 instructions = stack(sp = 0, na = 0,  capacity = memorySize.INSTRUCTIONS.value, items = bytearray(memorySize.INSTRUCTIONS.value))
@@ -181,8 +236,9 @@ callstack    = stack(sp = -1, na = 0, capacity = memorySize.CALLSTACK.value, ite
 LMIndex      = stack(sp = -1, na = 0, capacity = memorySize.LMINDEX.value, items = bytearray(memorySize.LMINDEX.value))
 LMCount      = stack(sp = -1, na = 0, capacity = memorySize.LMCOUNT.value, items = bytearray(memorySize.LMCOUNT.value))
 LMData       = registers(numRegisters = memorySize.LMDATA.value, items = bytearray(memorySize.LMDATA.value))
+bTable       = [startBlock]
 
-VM = PVM(data = data, RAM = RAM, callstack = callstack, LMIndex = LMIndex, LMCount = LMCount, LMData = LMData, instructions = instructions)
+VM = PVM(data = data, RAM = RAM, callstack = callstack, LMIndex = LMIndex, LMCount = LMCount, LMData = LMData, instructions = instructions, blockTable = bTable)
 
 #Loading instructions in memory
 if len(sys.argv) < 2:
@@ -245,6 +301,13 @@ while(1):
             adrr = stackPop(VM.data)
             v = registerLoad(VM.RAM, adrr, S32BI)
             stackPush(VM.data, v)
+        case OP.ALLOC.value:
+            size = stackPop(VM.data)
+            adrr = heapAlloc(VM.blockTable, size)
+            stackPush(VM.data, adrr)
+        case OP.FREE.value:
+            adrr = stackPop(VM.data)
+            heapFree(VM.blockTable, adrr)
         case OP.EQ.value:
             X = stackPop(VM.data)
             Y = stackPop(VM.data)

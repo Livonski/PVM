@@ -99,6 +99,14 @@ tokens.each_with_index do |token, index|
         puts "#{opNumber}: #{token} #{value}"
         binaryArray.push(0x25)
         opNumber += 1
+    when "alloc"
+        puts "#{opNumber}: #{token} #{value}"
+        binaryArray.push(0x2E)
+        opNumber += 1
+    when "free"
+        puts "#{opNumber}: #{token} #{value}"
+        binaryArray.push(0x2F)
+        opNumber += 1
     when "eq"
         puts "#{opNumber}: #{token}"
         binaryArray.push(0x30)
