@@ -8,7 +8,6 @@ import time
 ADRESS = 0
 LABEL  = 1
 
-
 HEAPSTART = 64
 
 #instruction reference
@@ -50,6 +49,11 @@ class OP(Enum):
     ADD     = 10
     MUL     = 12
     SUB     = 13
+    AND     = 16
+    OR      = 17
+    XOR     = 18
+    SHL     = 19
+    SHR     = 20
     STORE   = 32
     LOAD    = 33
     LSTORE  = 34
@@ -256,6 +260,14 @@ def printVM(vm):
     print("Instructions:")
     print(VM.instructions.items)
 
+def to_i32(value: int) -> int:
+    value &= 0xFFFFFFFF
+
+    if value >= 0x80000000:
+        value -= 0x100000000
+
+    return value
+
 tStart = time.monotonic()
 
 startBlock = memoryBlock(HEAPSTART, memorySize.REGISTERS.value - HEAPSTART, True)
@@ -308,6 +320,27 @@ while(1):
             X = stackPop(VM.data)
             Y = stackPop(VM.data)
             stackPush(VM.data, Y - X)            
+        case OP.AND.value:
+            X = stackPop(VM.data)
+            Y = stackPop(VM.data)
+            stackPush(VM.data, Y and X)                    
+        case OP.XOR.value:
+            X = stackPop(VM.data)
+            Y = stackPop(VM.data)
+            stackPush(VM.data, Y ^ X)
+        case OP.SHL.value:
+            X = stackPop(VM.data)
+            Y = stackPop(VM.data)
+            stackPush(VM.data, to_i32(Y << X))
+        case OP.SHR.value:
+            X = stackPop(VM.data)
+            Y = stackPop(VM.data)
+            unsigned = Y & 0xFFFFFFFF 
+            stackPush(VM.data, to_i32(Y >> X))
+        case OP.OR.value:
+            X = stackPop(VM.data)
+            Y = stackPop(VM.data)
+            stackPush(VM.data, Y or X)
         case OP.STORE.value:
             adrr = readNextInstruction(VM.instructions, U8BI)
             sv = stackPop(VM.data)
