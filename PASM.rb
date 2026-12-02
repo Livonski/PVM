@@ -54,7 +54,26 @@ tokens.each_with_index do |token, index|
         puts "#{opNumber}: #{token}"
         binaryArray.push(0x0D)
         opNumber += 1
-
+    when "and"
+        puts "#{opNumber}: #{token}"
+        binaryArray.push(0x10)
+        opNumber += 1
+    when "or"
+        puts "#{opNumber}: #{token}"
+        binaryArray.push(0x11)
+        opNumber += 1
+    when "xor"
+        puts "#{opNumber}: #{token}"
+        binaryArray.push(0x12)
+        opNumber += 1
+    when "shl"
+        puts "#{opNumber}: #{token}"
+        binaryArray.push(0x13)
+        opNumber += 1
+    when "shr"
+        puts "#{opNumber}: #{token}"
+        binaryArray.push(0x14)
+        opNumber += 1
     when "store"
         value = tokens[index + 1].to_i
         if value > 255 then exit(1) end
@@ -98,6 +117,14 @@ tokens.each_with_index do |token, index|
     when "iload"
         puts "#{opNumber}: #{token} #{value}"
         binaryArray.push(0x25)
+        opNumber += 1
+    when "store8"
+        puts "#{opNumber}: #{token} #{value}"
+        binaryArray.push(0x26)
+        opNumber += 1
+    when "load8"
+        puts "#{opNumber}: #{token} #{value}"
+        binaryArray.push(0x27)
         opNumber += 1
     when "alloc"
         puts "#{opNumber}: #{token} #{value}"

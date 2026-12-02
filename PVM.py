@@ -8,9 +8,6 @@ import time
 ADRESS = 0
 LABEL  = 1
 
-S32BI = 4
-U8BI  = 1
-VOID  = 0
 
 HEAPSTART = 64
 
@@ -20,12 +17,19 @@ HEAPSTART = 64
 #10 /0A - ADD     0
 #12 /0C - MUL     0
 #13 /0D - SUB     0
+#16 /10 - AND     0
+#17 /11 - OR      0
+#18 /12 - XOR     0
+#19 /13 - SHL     0
+#20 /14 - SHR     0
 #32 /20 - STORE   adress-u1
 #33 /21 - LOAD    adress-u1
 #34 /22 - LSTORE  index-u1
 #35 /23 - LLOAD   index-u1
 #36 /24 - ISTORE  0
 #37 /25 - ILOAD   0
+#38 /26 - STORE8  adress-u1
+#39 /27 - LOAD8   adress-u1
 #46 /2E - ALLOC   0
 #47 /2F - FREE    0
 #48 /30 - EQ      0
@@ -52,6 +56,8 @@ class OP(Enum):
     LLOAD   = 35
     ISTORE  = 36
     ILOAD   = 37
+    STORE8  = 38
+    LOAD8   = 39
     ALLOC   = 46
     FREE    = 47
     EQ      = 48
@@ -80,6 +86,18 @@ class memorySize(Enum):
     LMCOUNT      = 32
     LMDATA       = 256
     INSTRUCTIONS = 256
+
+
+
+
+@dataclass
+class vData:
+    size:   int
+    signed: bool
+
+S32BI = vData(4, True)
+U8BI  = vData(1, False)
+VOID  = vData(0, False)
 
 @dataclass
 class memoryBlock:
@@ -131,16 +149,16 @@ def stackRead(s):
         raise MemoryError("Stack is empty")
     return s.items[s.sp - 3:s.sp + 1]
 
-def registerStore(r, v, adrr, size):
-    if(adrr + size > r.numRegisters or adrr < 0):
-        raise MemoryError(f"Trying to write to a register({adrr}:{adrr+size}) outside of memory({r.numRegisters})")
-    r.items[adrr:adrr + size] = v.to_bytes(size, byteorder = "little", signed = True)
+def registerStore(r, v, adrr, vType):
+    if(adrr + vType.size > HEAPSTART or adrr < 0):
+        raise MemoryError(f"Trying to write to a register({adrr}:{adrr+vType.size}) outside of memory({HEAPSTART})")
+    r.items[adrr:adrr + vType.size] = v.to_bytes(vType.size, byteorder = "little", signed = vType.signed)
 
-def registerLoad(r, adrr, size):
-    if(adrr + size > r.numRegisters or adrr < 0):
-        raise MemoryError(f"Trying to read a register({adrr}:{adrr+size}) outside of memory({r.numRegisters})")
-    v = r.items[adrr:adrr + size]
-    return int.from_bytes(v, byteorder = "little", signed = True)
+def registerLoad(r, adrr, vType):
+    if(adrr + vType.size > HEAPSTART or adrr < 0):
+        raise MemoryError(f"Trying to read a register({adrr}:{adrr+vType.size}) outside of memory({HEAPSTART})")
+    v = r.items[adrr:adrr + vType.size]
+    return int.from_bytes(v, byteorder = "little", signed = vType.signed)
 
 def localMemoryAllocate(VM, count, size):
     totalLocalMemoryUsed = 0
@@ -211,11 +229,11 @@ def heapFree(dBlocks, adrr):
 
     
 def readNextInstruction(s, bLen):
-    if(s.sp + bLen > s.na):
+    if(s.sp + bLen.size > s.na):
         raise MemoryError("Trying to read instructions outside of memory")
-    operand = s.items[s.sp:s.sp + bLen]
-    s.sp = s.sp + bLen
-    return int.from_bytes(operand, byteorder = "little", signed = (bLen == 4))
+    operand = s.items[s.sp:s.sp + bLen.size]
+    s.sp = s.sp + bLen.size
+    return int.from_bytes(operand, byteorder = "little", signed = bLen.signed)
 
 def loadInstruction(s, operand, args, argSize):
     #OP size is always 1 byte, args are represented as 32b integers so 4 bytes for each arg
@@ -313,6 +331,15 @@ while(1):
         case OP.ILOAD.value:
             adrr = stackPop(VM.data)
             v = registerLoad(VM.RAM, adrr, S32BI)
+            stackPush(VM.data, v)
+        case OP.STORE8.value:
+            adrr = stackPop(VM.data)
+            v = stackPop(VM.data)
+
+            registerStore(VM.RAM, v, adrr, U8BI)
+        case OP.LOAD8.value:
+            adrr = stackPop(VM.data)
+            v = registerLoad(VM.RAM, adrr, U8BI)
             stackPush(VM.data, v)
         case OP.ALLOC.value:
             size = stackPop(VM.data)
