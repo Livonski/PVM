@@ -85,6 +85,8 @@ class syscallTable(Enum):
     READ_INT    = 2
     TIME_MS     = 3
     DUMP_MEMORY = 4
+    WRITE_CHAR  = 16
+
 
 class memorySize(Enum):
     STACK        = 256
@@ -466,6 +468,11 @@ while(1):
 
                     b = VM.RAM.items[adrr : adrr + l]
                     print(b)
+                case syscallTable.WRITE_CHAR.value:
+                    v = stackPop(VM.data)
+                    if not (0 <= v or v <= 255):
+                        raise IndexError (f"Invalid ascii code {v}")
+                    print(chr(v), end="")
                 case _:
                     raise ValueError(f"Unknown syscall - {syscallID}")
             
