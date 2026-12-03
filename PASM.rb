@@ -54,6 +54,14 @@ tokens.each_with_index do |token, index|
         puts "#{opNumber}: #{token}"
         binaryArray.push(0x0D)
         opNumber += 1
+    when "div"
+        puts "#{opNumber}: #{token}"
+        binaryArray.push(0x0E)
+        opNumber += 1
+    when "mod"
+        puts "#{opNumber}: #{token}"
+        binaryArray.push(0x0F)
+        opNumber += 1
     when "and"
         puts "#{opNumber}: #{token}"
         binaryArray.push(0x10)

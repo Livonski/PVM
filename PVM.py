@@ -16,6 +16,8 @@ HEAPSTART = 64
 #10 /0A - ADD     0
 #12 /0C - MUL     0
 #13 /0D - SUB     0
+#14 /0E - DIV     0
+#15 /0F - MOD     0
 #16 /10 - AND     0
 #17 /11 - OR      0
 #18 /12 - XOR     0
@@ -49,6 +51,8 @@ class OP(Enum):
     ADD     = 10
     MUL     = 12
     SUB     = 13
+    DIV     = 14
+    MOD     = 15
     AND     = 16
     OR      = 17
     XOR     = 18
@@ -268,6 +272,19 @@ def to_i32(value: int) -> int:
 
     return value
 
+def vFit(v, t: vData):
+    v = v.to_bytes(v.bit_length(), byteorder = "little", signed = t.signed)
+    return int.from_bytes(v[0:t.size], byteorder = "little", signed = t.signed)
+
+def cDiv(a, b):
+    res = float(a) / float(b)
+    return int(abs(res))
+
+def cMod(a, b):
+    div = cDiv(a, b)
+    sign = (a > 0) - (a < 0)
+    return (abs(a) - div * b) * sign
+
 tStart = time.monotonic()
 
 startBlock = memoryBlock(HEAPSTART, memorySize.REGISTERS.value - HEAPSTART, True)
@@ -300,7 +317,6 @@ instructions.sp = 0
 
 #VM before processing instructions
 #printVM(VM)
-
 #Processing instructions
 while(1):
     opcode = readNextInstruction(VM.instructions, U8BI)
@@ -320,6 +336,14 @@ while(1):
             X = stackPop(VM.data)
             Y = stackPop(VM.data)
             stackPush(VM.data, Y - X)            
+        case OP.DIV.value:
+            X = stackPop(VM.data)
+            Y = stackPop(VM.data)
+            stackPush(VM.data, cDiv(Y, X))
+        case OP.MOD.value:
+            X = stackPop(VM.data)
+            Y = stackPop(VM.data)
+            stackPush(VM.data, cMod(Y, X))
         case OP.AND.value:
             X = stackPop(VM.data)
             Y = stackPop(VM.data)
@@ -331,12 +355,12 @@ while(1):
         case OP.SHL.value:
             X = stackPop(VM.data)
             Y = stackPop(VM.data)
-            stackPush(VM.data, to_i32(Y << X))
+            stackPush(VM.data, to_i32(vFit(Y << X, S32BI)))
         case OP.SHR.value:
             X = stackPop(VM.data)
             Y = stackPop(VM.data)
             unsigned = Y & 0xFFFFFFFF 
-            stackPush(VM.data, to_i32(Y >> X))
+            stackPush(VM.data, to_i32(vFit(Y >> X, S32BI)))
         case OP.OR.value:
             X = stackPop(VM.data)
             Y = stackPop(VM.data)
@@ -368,7 +392,7 @@ while(1):
         case OP.STORE8.value:
             adrr = stackPop(VM.data)
             v = stackPop(VM.data)
-
+            v = vFit(v, U8BI)
             registerStore(VM.RAM, v, adrr, U8BI)
         case OP.LOAD8.value:
             adrr = stackPop(VM.data)
